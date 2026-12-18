@@ -53,6 +53,7 @@ header span{font-size:16px;color:var(--sub)}
   <div class="days" id="days"></div>
   <div class="opts">
     <label>合言葉 <input id="code" type="password" autocomplete="off" style="width:8em;font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"></label>
+    <label>聞き取り <select id="inMode" style="font:inherit;font-size:16px;padding:6px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"><option value="rec" selected>録音して文字にする（安定）</option><option value="live">その場で聞き取る（ブラウザ）</option></select></label>
     <label>開始する問 <input type="number" id="startN" min="1" max="110"></label>
     <label><input type="checkbox" id="deepOn" checked> 短い答えには深掘りを1回</label>
     <label>読み上げの速さ <select id="rate" style="font:inherit;font-size:16px;padding:6px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"><option value="0.9">ゆっくり</option><option value="1.1">ふつう</option><option value="1.3" selected>はやめ</option><option value="1.5">とても速い</option></select></label>
@@ -130,7 +131,7 @@ header span{font-size:16px;color:var(--sub)}
   <div class="panel"><h3>確かめた名前の字</h3><p id="nameList" class="note"></p></div>
   <div class="panel"><h3>記憶ノート</h3><p class="note">話した内容だけを、思い出／人柄・考え方／話し方／登場人物に分けます。要配慮の話は末尾の欄にだけ書きます。</p><p id="note"></p><div class="row"><button id="bNote">記憶ノートを作る</button><button id="bCopyNote">コピー</button></div></div>
   <div class="panel log"><h3>会話の記録</h3><div id="log"></div><div class="row"><button id="bCopyLog">会話をコピー</button><button id="bRestart">最初の画面に戻る</button></div></div>
-  <p class="note">このページは開発中のデモです。会話はこの画面の中だけにあり、ページを閉じると消えます。保存はしません。声の聞き取りにはスマートフォンの音声認識（iPhoneはApple、AndroidはGoogle）を使い、相づちなどを作る時は答えの文字をAI（Claude）に送ります。</p>
+  <p class="note">このページは開発中のデモです。会話はこの画面の中だけにあり、ページを閉じると消えます。保存はしません。声は録音してSoniox（文字起こしサービス）で文字にし、文字にした後は録音を消します（「その場で聞き取る」を選んだ場合はスマートフォンの音声認識を使います）。相づちなどを作る時は答えの文字をAI（Claude）に送ります。</p>
 </section>
 
 </div>
@@ -163,6 +164,37 @@ async function ai(task,data,ms=10000){
   try{const r=await fetch(AI_URL,{method:'POST',headers:{'content-type':'application/json','x-demo-code':code},body:JSON.stringify({task,data}),signal:c.signal});
     if(r.status===401){$('capNote').textContent='合言葉が違います。AIなしで進めます';throw 0}
     if(!r.ok)throw 0;return await r.json()}finally{clearTimeout(t)}
+}
+
+/* 録音して文字にする（Soniox） */
+let inMode='rec';try{inMode=localStorage.getItem('aimyme_inmode')||'rec'}catch(e){}
+$('inMode').value=inMode;
+$('inMode').addEventListener('change',()=>{inMode=$('inMode').value;try{localStorage.setItem('aimyme_inmode',inMode)}catch(e){};upd()});
+const canRec=!!(navigator.mediaDevices?.getUserMedia&&window.MediaRecorder);
+const useRec=()=>inMode==='rec'&&canRec&&aiOn();
+let mr=null,chunks=[],mstream=null,recT0=0,recTimer=null;
+function pickMime(){for(const t of['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg']){try{if(MediaRecorder.isTypeSupported(t))return t}catch(e){}}return ''}
+async function recStart(){
+  mstream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+  const mt=pickMime();mr=new MediaRecorder(mstream,mt?{mimeType:mt}:undefined);chunks=[];
+  mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  mr.start(1000);recT0=Date.now();
+  recTimer=setInterval(()=>{const sec=Math.floor((Date.now()-recT0)/1000);$('heard').textContent=`録音中 ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}　話し終えたら、もう一度押してください`;if(sec>=120)finishListen()},500);
+}
+function recStop(){
+  return new Promise(r=>{
+    clearInterval(recTimer);
+    if(!mr||mr.state==='inactive'){r(null);return}
+    mr.onstop=()=>{const type=mr.mimeType||chunks[0]?.type||'audio/mp4';const b=new Blob(chunks,{type});try{mstream.getTracks().forEach(t=>t.stop())}catch(e){};mr=null;mstream=null;r(b)};
+    try{mr.stop()}catch(e){r(null)}
+  });
+}
+async function transcribe(blob){
+  const ext=/mp4|m4a|aac/.test(blob.type)?'m4a':/webm/.test(blob.type)?'webm':/ogg/.test(blob.type)?'ogg':'m4a';
+  const fd=new FormData();fd.append('audio',blob,'answer.'+ext);fd.append('names',NAMES.map(n=>n.kanji).join('、'));
+  const c=new AbortController();const t=setTimeout(()=>c.abort(),45000);
+  try{const r=await fetch(AI_URL,{method:'POST',headers:{'x-demo-code':code},body:fd,signal:c.signal});
+    if(!r.ok)throw r.status;const j=await r.json();return String(j.text||'')}finally{clearTimeout(t)}
 }
 
 /* 聞き取り（ブラウザ標準の音声認識） */
@@ -206,7 +238,7 @@ if(dic){dic.onPartial(({text})=>{partial=text;showHeard()});dic.onFinal(({text})
 function upd(){
   const p=[];
   p.push('speechSynthesis' in window?'読み上げ：使えます':'読み上げ：なし（文字で表示）');
-  p.push(dic?'聞き取り：使えます':'聞き取り：このブラウザでは使えないため、文字で答えます（iPhoneはSafari、AndroidはChromeで開いてください）');
+  if(useRec())p.push('聞き取り：録音して文字にします');else p.push(dic?'聞き取り：その場で聞き取ります':'聞き取り：このブラウザでは使えないため、文字で答えます（iPhoneはSafari、AndroidはChromeで開いてください）');
   p.push(aiOn()?'相づち・名前の候補・まとめ：AIが作ります':(AI_URL?'AI：合言葉を入れると使えます':'AI：未設定（決まった相づちで進みます）'));
   $('capNote').textContent=p.join('／');
 }
@@ -228,9 +260,9 @@ function stopSpeak(){try{tts?.stop()}catch(e){}try{speechSynthesis?.cancel()}cat
 function setPhase(p){
   phase=p;$('orb').className=['speaking','listening','thinking'].includes(p)?p:'';
   $('mic').classList.toggle('on',p==='listening');$('mic').textContent=p==='listening'?'終わる':'話す';
-  $('mic').disabled=!dic||p==='thinking'||p==='ended';
-  $('status').textContent={speaking:'話しています…',listening:'聞いています…もう一度押すと終わります',thinking:'少しお待ちください',waiting:pending?'画面で選ぶか、番号を話してください':(dic?'押して話す':'下の欄に文字で答えてください'),ended:''}[p]||'';
-  if(!dic)$('typeRow').style.display='flex';
+  $('mic').disabled=!(dic||useRec())||p==='thinking'||p==='ended';
+  $('status').textContent={speaking:'話しています…',listening:'聞いています…もう一度押すと終わります',thinking:'少しお待ちください',waiting:pending?'画面で選ぶか、番号を話してください':((dic||useRec())?'押して話す':'下の欄に文字で答えてください'),ended:''}[p]||'';
+  if(!(dic||useRec()))$('typeRow').style.display='flex';
 }
 function showHeard(){$('heard').textContent=(buf+(partial?' '+partial:'')).trim()}
 const cur=()=>list[idx];
@@ -337,14 +369,28 @@ $('bPractice').onclick=()=>begin(true);
 
 /* 話すボタン・文字 */
 $('mic').onclick=()=>{
-  if(!dic)return;
   if(phase==='listening'){finishListen();return}
+  if(useRec()){
+    stopSpeak();buf='';partial='';$('heard').textContent='';setPhase('listening');
+    recStart().catch(e=>{setPhase('waiting');$('status').textContent='マイクを使えませんでした。Safariの設定でマイクを許可するか、文字で答えてください';$('typeRow').style.display='flex'});
+    return;
+  }
+  if(!dic)return;
   let busy=false;try{busy=speechSynthesis.speaking||speechSynthesis.pending}catch(e){}
   stopSpeak();buf='';partial='';showHeard();setPhase('listening');
   const go=()=>{try{dic.start()}catch(e){setPhase('waiting');$('status').textContent='聞き取りを始められませんでした。もう一度「話す」を押してください'}};
   if(IOS&&busy)setTimeout(go,400);else go();
 };
-async function finishListen(){setPhase('thinking');try{await dic.stop()}catch(e){}const t=(buf+(partial?' '+partial:'')).trim();buf='';partial='';handle(t)}
+async function finishListen(){
+  if(mr){
+    setPhase('thinking');$('status').textContent='文字にしています…';
+    const blob=await recStop();
+    if(!blob||blob.size<1500){setPhase('waiting');$('heard').textContent='';$('status').textContent='録音が短すぎました。もう一度「話す」を押してください';return}
+    try{const t=await transcribe(blob);$('heard').textContent=t;handle(t.trim())}
+    catch(e){setPhase('waiting');$('heard').textContent='';$('status').textContent='文字にできませんでした。もう一度「話す」を押すか、「文字で入力」で答えてください'}
+    return;
+  }
+  setPhase('thinking');try{await dic.stop()}catch(e){}const t=(buf+(partial?' '+partial:'')).trim();buf='';partial='';handle(t)}
 $('bSend').onclick=()=>{const v=$('typed').value.trim();if(!v)return;$('typed').value='';stopSpeak();$('heard').textContent=v;setPhase('thinking');handle(v)};
 $('typed').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('bSend').click()}});
 $('bType').onclick=()=>{$('typeRow').style.display='flex';$('typed').focus()};
@@ -425,7 +471,7 @@ function next(pre){
 }
 function endSession(){
   if(phase==='ended')return;
-  try{if(phase==='listening')dic?.stop()}catch(e){}
+  try{if(phase==='listening'){dic?.stop();if(mr)recStop()}}catch(e){}
   stopSpeak();pending=null;hidePick();setPhase('ended');
   const bye=practice?'練習はここまでです。ありがとうございました。':'今日はここまでにしましょう。お話を聞かせてくださって、ありがとうございました。';
   LOG.push({ai:bye});speak(bye).then(showResult);
