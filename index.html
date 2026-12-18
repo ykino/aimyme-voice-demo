@@ -58,6 +58,8 @@ header span{font-size:16px;color:var(--sub)}
     <label>読み上げの速さ <select id="rate" style="font:inherit;font-size:16px;padding:6px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"><option value="0.85">ゆっくり</option><option value="1" selected>ふつう</option><option value="1.15">はやめ</option></select></label>
   </div>
   <div class="go"><button id="bStart">本番を始める</button><button id="bPractice">練習（問1〜3）</button></div>
+  <div class="go"><button id="bTest" style="font-size:17px;font-weight:500">音のテスト（声が聞こえるか確かめる）</button></div>
+  <p class="note">声が聞こえない時は、iPhoneの消音モードを解除して、音量を上げてください。</p>
   <p class="note" id="capNote">音声の準備を確認しています…</p>
 </section>
 
@@ -165,22 +167,40 @@ async function ai(task,data,ms=10000){
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function makeDic(){
   const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return null;
-  let rec=null,on=false,P=()=>{},F=()=>{},E=()=>{},res=null;
+  let rec=null,on=false,P=()=>{},F=()=>{},E=()=>{},res=null,tries=0;
+  const kill=()=>{if(rec){rec.onresult=rec.onerror=rec.onend=null;try{rec.abort()}catch(e){}rec=null}};
+  const open=()=>{
+    kill();const r=new R();rec=r;r.lang='ja-JP';r.interimResults=true;r.continuous=!IOS;
+    r.onresult=e=>{tries=0;let it='';for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)F({text:x[0].transcript});else it+=x[0].transcript}P({text:it})};
+    r.onerror=e=>{
+      if(/not-allowed|service-not-allowed/.test(e.error)){on=false;kill();E('denied');return}
+      // audio-capture / no-speech / aborted / network などは一時的：onendでやり直す
+    };
+    r.onend=()=>{
+      if(r!==rec)return;
+      if(on){
+        if(++tries>4){on=false;rec=null;E('stalled');return}
+        setTimeout(()=>{if(on)try{open()}catch(e){on=false;E('stalled')}},IOS?350:100);
+      }else{rec=null;if(res){res();res=null}}
+    };
+    r.start();
+  };
   return{
     onPartial(f){P=f},onFinal(f){F=f},onError(f){E=f},
-    start(){
-      on=true;rec=new R();rec.lang='ja-JP';rec.interimResults=true;rec.continuous=!IOS;
-      rec.onresult=e=>{let it='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)F({text:r[0].transcript});else it+=r[0].transcript}P({text:it})};
-      rec.onerror=e=>{if(/not-allowed|service-not-allowed|audio-capture/.test(e.error)){on=false;E(e.error)}};
-      rec.onend=()=>{if(on){try{rec.start()}catch(e){}}else if(res){res();res=null}};
-      rec.start();
-    },
-    stop(){on=false;return new Promise(r=>{res=r;try{rec?.stop()}catch(e){r()}setTimeout(r,1200)})}
+    start(){on=true;tries=0;open()},
+    stop(){on=false;return new Promise(r=>{res=r;try{rec?rec.stop():r()}catch(e){r()}setTimeout(()=>{kill();r()},1500)})}
   };
 }
 dic=makeDic();
 if(dic){dic.onPartial(({text})=>{partial=text;showHeard()});dic.onFinal(({text})=>{buf+=(buf?' ':'')+text;partial='';showHeard()});
-  dic.onError(()=>{dic=null;setPhase('waiting');$('status').textContent='マイクが使えないため、文字で答えてください';$('typeRow').style.display='flex'})}
+  dic.onError(kind=>{
+    if(phase!=='listening')return;
+    const t=(buf+(partial?' '+partial:'')).trim();
+    if(t){finishListen();return}
+    setPhase('waiting');
+    if(kind==='denied'){$('status').textContent='マイクが許可されていません。Safariの設定でマイクを許可するか、文字で答えてください';$('typeRow').style.display='flex'}
+    else{$('status').textContent='聞き取りが止まりました。もう一度「話す」を押してください'}
+  })}
 function upd(){
   const p=[];
   p.push('speechSynthesis' in window?'読み上げ：使えます':'読み上げ：なし（文字で表示）');
@@ -197,7 +217,9 @@ function speak(text){
   text=text.trim();lastSaid=text;$('say').textContent=text;setPhase('speaking');
   const done=()=>{if(phase==='speaking')setPhase('waiting')};
   if(tts)return tts.speak(text,{language:'ja',rate}).catch(()=>{}).then(done);
-  if('speechSynthesis' in window)return new Promise(r=>{let fin=false;const f=()=>{if(!fin){fin=true;done();r()}};try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='ja-JP';u.rate=rate;const jv=voice();if(jv)u.voice=jv;u.onend=u.onerror=f;speechSynthesis.speak(u);setTimeout(()=>{if(!speechSynthesis.speaking)f()},1500+text.length*260)}catch(e){f()}});
+  if('speechSynthesis' in window)return new Promise(r=>{let fin=false;const f=()=>{if(!fin){fin=true;done();r()}};
+    const go=()=>{try{const u=new SpeechSynthesisUtterance(text);u.lang='ja-JP';u.rate=rate;const jv=voice();if(jv)u.voice=jv;u.onend=u.onerror=f;speechSynthesis.resume();speechSynthesis.speak(u);setTimeout(()=>{if(!speechSynthesis.speaking&&!speechSynthesis.pending)f()},2500+text.length*260)}catch(e){f()}};
+    try{if(speechSynthesis.speaking||speechSynthesis.pending){speechSynthesis.cancel();setTimeout(go,250)}else go()}catch(e){f()}});
   done();return Promise.resolve();
 }
 function stopSpeak(){try{tts?.stop()}catch(e){}try{speechSynthesis?.cancel()}catch(e){}}
@@ -283,6 +305,7 @@ async function summarize(q){
 
 /* 開始 */
 function begin(isPractice){
+  try{speechSynthesis.cancel()}catch(e){}
   practice=isPractice;rate=+$('rate').value;
   if(practice)day=DAYS[0];
   list=practice?DAYS[0].qs.slice(0,3):day.qs.slice();
@@ -295,6 +318,8 @@ function begin(isPractice){
   LOG.push({ai:open},{ai:ask(cur()),n:cur().n});
   speak(open+' '+ask(cur()));
 }
+
+$('bTest').onclick=()=>{rate=+$('rate').value;try{speechSynthesis.cancel()}catch(e){};setTimeout(()=>{try{const u=new SpeechSynthesisUtterance('こんにちは。アイマイミーの聞き手です。声は聞こえていますか？');u.lang='ja-JP';u.rate=rate;const jv=voice();if(jv)u.voice=jv;speechSynthesis.speak(u)}catch(e){$('capNote').textContent='このブラウザでは読み上げが使えません'}},150)};
 $('bStart').onclick=()=>begin(false);
 $('bPractice').onclick=()=>begin(true);
 
@@ -302,8 +327,10 @@ $('bPractice').onclick=()=>begin(true);
 $('mic').onclick=()=>{
   if(!dic)return;
   if(phase==='listening'){finishListen();return}
-  stopSpeak();buf='';partial='';showHeard();
-  try{dic.start();setPhase('listening')}catch(e){setPhase('waiting')}
+  let busy=false;try{busy=speechSynthesis.speaking||speechSynthesis.pending}catch(e){}
+  stopSpeak();buf='';partial='';showHeard();setPhase('listening');
+  const go=()=>{try{dic.start()}catch(e){setPhase('waiting');$('status').textContent='聞き取りを始められませんでした。もう一度「話す」を押してください'}};
+  if(IOS&&busy)setTimeout(go,400);else go();
 };
 async function finishListen(){setPhase('thinking');try{await dic.stop()}catch(e){}const t=(buf+(partial?' '+partial:'')).trim();buf='';partial='';handle(t)}
 $('bSend').onclick=()=>{const v=$('typed').value.trim();if(!v)return;$('typed').value='';stopSpeak();$('heard').textContent=v;setPhase('thinking');handle(v)};
