@@ -178,7 +178,7 @@ async function recStart(){
   mstream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
   const mt=pickMime();mr=new MediaRecorder(mstream,mt?{mimeType:mt}:undefined);chunks=[];
   mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
-  mr.start(1000);recT0=Date.now();
+  mr.start();recT0=Date.now();
   recTimer=setInterval(()=>{const sec=Math.floor((Date.now()-recT0)/1000);$('heard').textContent=`録音中 ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}　話し終えたら、もう一度押してください`;if(sec>=120)finishListen()},500);
 }
 function recStop(){
@@ -194,7 +194,7 @@ async function transcribe(blob){
   const fd=new FormData();fd.append('audio',blob,'answer.'+ext);fd.append('names',NAMES.map(n=>n.kanji).join('、'));
   const c=new AbortController();const t=setTimeout(()=>c.abort(),45000);
   try{const r=await fetch(AI_URL,{method:'POST',headers:{'x-demo-code':code},body:fd,signal:c.signal});
-    if(!r.ok)throw r.status;const j=await r.json();return String(j.text||'')}finally{clearTimeout(t)}
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw (j.error||r.status);return String(j.text||'')}finally{clearTimeout(t)}
 }
 
 /* 聞き取り（ブラウザ標準の音声認識） */
@@ -387,7 +387,7 @@ async function finishListen(){
     const blob=await recStop();
     if(!blob||blob.size<1500){setPhase('waiting');$('heard').textContent='';$('status').textContent='録音が短すぎました。もう一度「話す」を押してください';return}
     try{const t=await transcribe(blob);$('heard').textContent=t;handle(t.trim())}
-    catch(e){setPhase('waiting');$('heard').textContent='';$('status').textContent='文字にできませんでした。もう一度「話す」を押すか、「文字で入力」で答えてください'}
+    catch(e){setPhase('waiting');$('heard').textContent='';$('status').textContent=`文字にできませんでした（${String(e).slice(0,40)}）。もう一度「話す」を押すか、「文字で入力」で答えてください`}
     return;
   }
   setPhase('thinking');try{await dic.stop()}catch(e){}const t=(buf+(partial?' '+partial:'')).trim();buf='';partial='';handle(t)}
