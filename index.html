@@ -148,7 +148,7 @@ $('days').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 $('startN').value=1;
 
 /* 設定：Supabase Edge Function のURL（空ならAIなしで動く） */
-const AI_URL='';
+const AI_URL='https://evtnuacatkdtcktuepnk.supabase.co/functions/v1/aimyme-demo-ai';
 let code='';try{code=localStorage.getItem('aimyme_demo_code')||''}catch(e){}
 $('code').value=code;
 $('code').addEventListener('change',()=>{code=$('code').value.trim();try{localStorage.setItem('aimyme_demo_code',code)}catch(e){};upd()});
