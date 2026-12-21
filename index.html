@@ -53,7 +53,7 @@ header span{font-size:16px;color:var(--sub)}
   <div class="days" id="days"></div>
   <div class="opts">
     <label>合言葉 <input id="code" type="password" autocomplete="off" style="width:8em;font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"></label>
-    <label>聞き取り <select id="inMode" style="font:inherit;font-size:16px;padding:6px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"><option value="rec" selected>録音して文字にする（安定）</option><option value="live">その場で聞き取る（ブラウザ）</option></select></label>
+    <label>聞き取り <select id="inMode" style="font:inherit;font-size:16px;padding:6px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"><option value="rt" selected>話しながら文字にする（速い）</option><option value="rec">録音してから文字にする</option><option value="live">ブラウザの聞き取り</option></select></label>
     <label>開始する問 <input type="number" id="startN" min="1" max="110"></label>
     <label><input type="checkbox" id="deepOn" checked> 短い答えには深掘りを1回</label>
     <label>読み上げの速さ <select id="rate" style="font:inherit;font-size:16px;padding:6px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"><option value="0.9">ゆっくり</option><option value="1.1">ふつう</option><option value="1.3" selected>はやめ</option><option value="1.5">とても速い</option></select></label>
@@ -131,7 +131,7 @@ header span{font-size:16px;color:var(--sub)}
   <div class="panel"><h3>確かめた名前の字</h3><p id="nameList" class="note"></p></div>
   <div class="panel"><h3>記憶ノート</h3><p class="note">話した内容だけを、思い出／人柄・考え方／話し方／登場人物に分けます。要配慮の話は末尾の欄にだけ書きます。</p><p id="note"></p><div class="row"><button id="bNote">記憶ノートを作る</button><button id="bCopyNote">コピー</button></div></div>
   <div class="panel log"><h3>会話の記録</h3><div id="log"></div><div class="row"><button id="bCopyLog">会話をコピー</button><button id="bRestart">最初の画面に戻る</button></div></div>
-  <p class="note">このページは開発中のデモです。会話はこの画面の中だけにあり、ページを閉じると消えます。保存はしません。声は録音してSoniox（文字起こしサービス）で文字にし、文字にした後は録音を消します（「その場で聞き取る」を選んだ場合はスマートフォンの音声認識を使います）。相づちなどを作る時は答えの文字をAI（Claude）に送ります。</p>
+  <p class="note">このページは開発中のデモです。会話はこの画面の中だけにあり、ページを閉じると消えます。保存はしません。声はSoniox（文字起こしサービス）に送って文字にします（「ブラウザの聞き取り」を選んだ場合はスマートフォンの音声認識を使います）。相づちなどを作る時は答えの文字をAI（Claude）に送ります。</p>
 </section>
 
 </div>
@@ -167,11 +167,44 @@ async function ai(task,data,ms=10000){
 }
 
 /* 録音して文字にする（Soniox） */
-let inMode='rec';try{inMode=localStorage.getItem('aimyme_inmode')||'rec'}catch(e){}
+let inMode='rt';try{inMode=localStorage.getItem('aimyme_inmode2')||'rt'}catch(e){}
 $('inMode').value=inMode;
-$('inMode').addEventListener('change',()=>{inMode=$('inMode').value;try{localStorage.setItem('aimyme_inmode',inMode)}catch(e){};upd()});
+$('inMode').addEventListener('change',()=>{inMode=$('inMode').value;try{localStorage.setItem('aimyme_inmode2',inMode)}catch(e){};upd()});
 const canRec=!!(navigator.mediaDevices?.getUserMedia&&window.MediaRecorder);
-const useRec=()=>inMode==='rec'&&canRec&&aiOn();
+const useRec=()=>(inMode==='rec'||inMode==='rt')&&canRec&&aiOn();
+
+/* 話しながら文字にする（Soniox リアルタイム） */
+const SDK_URL='https://cdn.jsdelivr.net/npm/@soniox/client@2.7.2/dist/index.mjs';
+let sxClient=null,sxLoading=null,rtRec=null,rtFinal='',rtPartial='',rtBroken=false,RT_MODEL='stt-rt-v6';
+const useRt=()=>inMode==='rt'&&!rtBroken&&useRec();
+function sxLoad(){
+  if(sxClient)return Promise.resolve(sxClient);
+  if(!sxLoading)sxLoading=import(SDK_URL).then(m=>{
+    sxClient=new m.SonioxClient({config:async()=>{const r=await ai('rtkey',{},8000);if(!r?.api_key)throw new Error('rtkey');if(r.model)RT_MODEL=r.model;return{api_key:r.api_key}}});
+    return sxClient;
+  }).catch(e=>{sxLoading=null;throw e});
+  return sxLoading;
+}
+function rtText(){return (rtFinal+rtPartial).replace(/\s+/g,' ').trim()}
+async function rtStart(){
+  const c=await sxLoad();
+  rtFinal='';rtPartial='';let got=false;
+  const terms=NAMES.map(n=>n.kanji).filter(Boolean);
+  const r=c.realtime.record({session_config:()=>({model:RT_MODEL,language_hints:['ja'],...(terms.length?{context:{terms}}:{})})});
+  rtRec=r;
+  r.on('result',res=>{got=true;let p='';for(const t of res.tokens||[]){if(/^<.*>$/.test(t.text))continue;if(t.is_final)rtFinal+=t.text;else p+=t.text}rtPartial=p;if(rtRec===r)$('heard').textContent=rtText()||'聞いています…'});
+  r.on('error',e=>{console.error(e);if(rtRec!==r)return;rtRec=null;try{r.cancel()}catch(x){}
+    if(!got){rtBroken=true;upd()}
+    if(phase==='listening'){const t=rtText();if(t){handleText(t)}else{setPhase('waiting');$('status').textContent=got?'聞き取りが途切れました。もう一度「話す」を押してください':'話しながら文字にする方式につながらないため、録音方式に切り替えました。もう一度「話す」を押してください'}}});
+  $('heard').textContent='聞いています…';
+}
+async function rtStop(){
+  const r=rtRec;rtRec=null;if(!r)return rtText();
+  try{await Promise.race([r.stop(),new Promise(res=>setTimeout(res,2500))])}catch(e){}
+  try{r.cancel()}catch(e){}
+  return rtText();
+}
+function handleText(t){setPhase('thinking');$('heard').textContent=t;handle(t.trim())}
 let mr=null,chunks=[],mstream=null,recT0=0,recTimer=null;
 function pickMime(){for(const t of['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg']){try{if(MediaRecorder.isTypeSupported(t))return t}catch(e){}}return ''}
 async function recStart(){
@@ -238,7 +271,7 @@ if(dic){dic.onPartial(({text})=>{partial=text;showHeard()});dic.onFinal(({text})
 function upd(){
   const p=[];
   p.push('speechSynthesis' in window?'読み上げ：使えます':'読み上げ：なし（文字で表示）');
-  if(useRec())p.push('聞き取り：録音して文字にします');else p.push(dic?'聞き取り：その場で聞き取ります':'聞き取り：このブラウザでは使えないため、文字で答えます（iPhoneはSafari、AndroidはChromeで開いてください）');
+  if(useRt())p.push('聞き取り：話しながら文字にします');else if(useRec())p.push('聞き取り：録音してから文字にします');else p.push(dic?'聞き取り：その場で聞き取ります':'聞き取り：このブラウザでは使えないため、文字で答えます（iPhoneはSafari、AndroidはChromeで開いてください）');
   p.push(aiOn()?'相づち・名前の候補・まとめ：AIが作ります':(AI_URL?'AI：合言葉を入れると使えます':'AI：未設定（決まった相づちで進みます）'));
   $('capNote').textContent=p.join('／');
 }
@@ -344,6 +377,7 @@ async function summarize(q){
 /* 開始 */
 function begin(isPractice){
   try{speechSynthesis.cancel()}catch(e){}
+  if(useRt())sxLoad().catch(()=>{rtBroken=true;upd()});
   practice=isPractice;showRate();
   if(practice)day=DAYS[0];
   list=practice?DAYS[0].qs.slice(0,3):day.qs.slice();
@@ -374,6 +408,12 @@ $('bPractice').onclick=()=>begin(true);
 /* 話すボタン・文字 */
 $('mic').onclick=()=>{
   if(phase==='listening'){finishListen();return}
+  if(useRt()){
+    stopSpeak();setPhase('listening');
+    rtStart().catch(e=>{console.error(e);rtRec=null;rtBroken=true;upd();
+      recStart().then(()=>{$('status').textContent='録音方式で聞いています…もう一度押すと終わります'}).catch(()=>{setPhase('waiting');$('status').textContent='マイクを使えませんでした。Safariの設定でマイクを許可するか、文字で答えてください';$('typeRow').style.display='flex'})});
+    return;
+  }
   if(useRec()){
     stopSpeak();buf='';partial='';$('heard').textContent='';setPhase('listening');
     recStart().catch(e=>{setPhase('waiting');$('status').textContent='マイクを使えませんでした。Safariの設定でマイクを許可するか、文字で答えてください';$('typeRow').style.display='flex'});
@@ -386,6 +426,12 @@ $('mic').onclick=()=>{
   if(IOS&&busy)setTimeout(go,400);else go();
 };
 async function finishListen(){
+  if(rtRec){
+    setPhase('thinking');$('status').textContent='少しお待ちください';
+    const t=await rtStop();
+    if(!t){setPhase('waiting');$('heard').textContent='';$('status').textContent='うまく聞き取れませんでした。もう一度「話す」を押してください';return}
+    $('heard').textContent=t;handle(t);return;
+  }
   if(mr){
     setPhase('thinking');$('status').textContent='文字にしています…';
     const blob=await recStop();
@@ -476,7 +522,7 @@ function next(pre){
 }
 function endSession(){
   if(phase==='ended')return;
-  try{if(phase==='listening'){dic?.stop();if(mr)recStop()}}catch(e){}
+  try{if(phase==='listening'){dic?.stop();if(mr)recStop();if(rtRec){const r=rtRec;rtRec=null;r.cancel()}}}catch(e){}
   stopSpeak();pending=null;hidePick();setPhase('ended');
   const bye=practice?'練習はここまでです。ありがとうございました。':'今日はここまでにしましょう。お話を聞かせてくださって、ありがとうございました。';
   LOG.push({ai:bye});speak(bye).then(showResult);
