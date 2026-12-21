@@ -53,6 +53,8 @@ header span{font-size:16px;color:var(--sub)}
   <div class="days" id="days"></div>
   <div class="opts">
     <label>合言葉 <input id="code" type="password" autocomplete="off" style="width:8em;font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"></label>
+    <label>会話のしかた <select id="talkMode" style="font:inherit;font-size:16px;padding:6px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"><option value="step" selected>1問ずつ（ボタンで話す）</option><option value="natural">自然な会話・ElevenLabs（試作）</option><option value="live">自然な会話・GPT-Live（試作）</option></select></label>
+    <label id="voiceWrap" style="display:none">聞き手の声 <select id="liveVoice" style="font:inherit;font-size:16px;padding:6px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"><option value="marin">marin</option><option value="cedar">cedar</option><option value="coral">coral</option><option value="sage">sage</option><option value="shimmer">shimmer</option><option value="verse">verse</option><option value="ash">ash</option><option value="ballad">ballad</option></select></label>
     <label>聞き取り <select id="inMode" style="font:inherit;font-size:16px;padding:6px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"><option value="rt" selected>話しながら文字にする（速い）</option><option value="rec">録音してから文字にする</option><option value="live">ブラウザの聞き取り</option></select></label>
     <label>開始する問 <input type="number" id="startN" min="1" max="110"></label>
     <label><input type="checkbox" id="deepOn" checked> 短い答えには深掘りを1回</label>
@@ -336,6 +338,8 @@ function askName(pre){
   LOG.push({ai:msg.trim()});speak(msg);
 }
 function choose(val){
+  if(livePick){liveChoose(val);return}
+  if(natPick){natChoose(val);return}
   stopSpeak();
   if(!pending)return;
   val=String(val).trim();if(!val)return;
@@ -377,6 +381,9 @@ async function summarize(q){
 /* 開始 */
 function begin(isPractice){
   try{speechSynthesis.cancel()}catch(e){}
+  if($('talkMode').value==='natural'&&aiOn()){beginNatural(isPractice);return}
+  if($('talkMode').value==='live'&&aiOn()){beginLive(isPractice);return}
+  setNatUI(false);
   if(useRt())sxLoad().catch(()=>{rtBroken=true;upd()});
   practice=isPractice;showRate();
   if(practice)day=DAYS[0];
@@ -446,7 +453,7 @@ $('typed').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.
 $('bType').onclick=()=>{$('typeRow').style.display='flex';$('typed').focus()};
 $('bAgain').onclick=()=>{stopSpeak();speak(lastSaid)};
 $('bSkip').onclick=()=>{stopSpeak();handle('飛ばして')};
-$('bEnd').onclick=()=>{stopSpeak();handle('今日はここまで')};
+$('bEnd').onclick=()=>{if(lv){liveEnd();return}if(nat){natEnd();return}stopSpeak();handle('今日はここまで')};
 
 /* 相づち */
 const ACKS=['そうなんですね。','なるほど。','ありがとうございます。','そうでしたか。','教えてくださってありがとうございます。'];
@@ -526,6 +533,166 @@ function endSession(){
   stopSpeak();pending=null;hidePick();setPhase('ended');
   const bye=practice?'練習はここまでです。ありがとうございました。':'今日はここまでにしましょう。お話を聞かせてくださって、ありがとうございました。';
   LOG.push({ai:bye});speak(bye).then(showResult);
+}
+
+/* 自然な会話（ElevenLabs Agents） */
+const EL_SDK='https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.44.0/dist/lib.iife.js';
+let nat=null,natPick=null,natEnding=false,natSdk=null;
+try{const m=localStorage.getItem('aimyme_talkmode');if(m)$('talkMode').value=m}catch(e){}
+$('talkMode').addEventListener('change',()=>{try{localStorage.setItem('aimyme_talkmode',$('talkMode').value)}catch(e){}});
+function loadEl(){
+  if(window.ElevenLabsClient)return Promise.resolve(window.ElevenLabsClient);
+  if(!natSdk)natSdk=new Promise((ok,ng)=>{const sc=document.createElement('script');sc.src=EL_SDK;sc.onload=()=>window.ElevenLabsClient?ok(window.ElevenLabsClient):ng(new Error('sdk'));sc.onerror=()=>{natSdk=null;ng(new Error('sdk'))};document.head.appendChild(sc)});
+  return natSdk;
+}
+function qLine(q){
+  const care=q.care?'［要配慮］':'';
+  if(q.s)return `問${q.n}［分けて聞く］ ${q.q} ｜ 小さな質問：${q.s.join(' ／ ')} ｜ まとめ：${q.t==='none'?'なし':{word:'短い言葉',list3:'3つ',title:'タイトル',gist:'1文'}[q.t]||'1文'}`;
+  return `問${q.n}${care} ${q.care?'話せる範囲で大丈夫です。':''}${q.q} ｜ ${q.d||'追加なし'}`;
+}
+function setNatUI(on){
+  ['mic','bAgain','bSkip','bType'].forEach(id=>{$(id).style.display=on?'none':''});
+  $('typeRow').style.display='none';
+}
+async function beginNatural(isPractice){
+  practice=isPractice;showRate();
+  if(practice)day=DAYS[0];
+  list=practice?DAYS[0].qs.slice(0,3):day.qs.slice();
+  const k=list.findIndex(q=>q.n===+$('startN').value);idx=!practice&&k>0?k:0;
+  A=new Set();S=new Set();LOG=[];pending=null;natPick=null;natEnding=false;hidePick();
+  $('setup').style.display='none';$('result').style.display='none';$('stage').style.display='block';
+  setNatUI(true);updLbl();phase='thinking';$('orb').className='thinking';
+  $('say').textContent='つないでいます…';$('heard').textContent='';$('status').textContent='マイクの許可を求められたら「許可」を押してください';
+  let micOk=false;
+  try{const st=await navigator.mediaDevices.getUserMedia({audio:true});st.getTracks().forEach(t=>t.stop());micOk=true}catch(e){}
+  if(!micOk){natFail('マイクが使えませんでした。Safariの設定でマイクを許可してください');return}
+  let tok;
+  try{const [sdk,r]=await Promise.all([loadEl(),ai('eltoken',{},10000)]);tok=r?.token;if(!tok)throw 0}catch(e){natFail('自然な会話モードにつながりませんでした（設定を確認してください）');return}
+  const qs=list.slice(idx);
+  const first=qs[0];const firstQ=first.s?first.s[0]:(first.care?'話せる範囲で大丈夫です。':'')+first.q;
+  const speed=Math.min(1.2,Math.max(0.8,Math.round(rate*0.85*100)/100));
+  const opts={
+    conversationToken:tok,connectionType:'webrtc',
+    dynamicVariables:{day_theme:day.theme+(practice?'（練習）':''),questions:qs.map(qLine).join('\n'),start_no:first.n,first_question:firstQ,known_names:NAMES.map(n=>`${n.reading}=${n.kanji}`).join('、')||'なし'},
+    clientTools:{
+      record_progress:({no,status})=>{const n=+no;if(!n)return 'ok';if(status==='skipped'){if(!A.has(n))S.add(n)}else{A.add(n);S.delete(n)}const i=list.findIndex(q=>q.n===n);if(i>=0){idx=Math.min(i+1,list.length-1);updLbl()}return 'ok'},
+      show_name_choices:({reading,candidates,heard})=>{const c=String(candidates||'').split(/[,、，\s]+/).filter(Boolean).slice(0,4);if(heard&&!c.includes(String(heard)))c.push(String(heard));natPick={reading:String(reading||''),heard:String(heard||''),cands:c.slice(0,4)};showPick(`「${natPick.reading}」の字を選んでください`,`聞き取った字：${natPick.heard||'－'}`,natPick.cands,'ほかの字なら入力');return '画面に候補を出しました。本人に、画面で選ぶか番号で言ってもらってください。'},
+      confirm_name:({reading,kanji})=>{natSaveName(String(reading||natPick?.reading||''),String(kanji||''),natPick?.heard||'');return 'ok'},
+      end_interview:()=>{natEndSoon();return 'ok'}
+    },
+    onMessage:({message,role,source})=>{const who=role||(source==='ai'?'agent':'user');if(!message)return;if(who==='agent'){LOG.push({ai:message});$('say').textContent=message}else{LOG.push({me:message,n:list[idx]?.n});$('heard').textContent=message}},
+    onModeChange:({mode})=>{if(phase==='ended')return;phase=mode==='speaking'?'speaking':'listening';$('orb').className=phase;$('status').textContent=mode==='speaking'?'話しています…（途中で話しかけても大丈夫です）':'どうぞ、話してください';if(natEnding&&mode==='listening')natEnd()},
+    onError:e=>{console.error(e)},
+    onDisconnect:()=>{if(phase!=='ended'){nat=null;natFinish()}}
+  };
+  const withOv=Object.assign({},opts,{overrides:{tts:{speed},...(NAMES.length?{asr:{keywords:NAMES.map(n=>n.kanji)}}:{})}});
+  try{nat=await window.ElevenLabsClient.Conversation.startSession(withOv)}
+  catch(e){console.warn('overrides refused?',e);try{nat=await window.ElevenLabsClient.Conversation.startSession(opts)}catch(e2){natFail('自然な会話を始められませんでした');return}}
+  $('say').textContent='';$('status').textContent='どうぞ、話してください';
+}
+function natFail(msg){phase='waiting';$('orb').className='';$('say').textContent=msg;$('status').textContent='「今日はここまで」で最初の画面に戻れます';natEnding=false;nat=null}
+function natSaveName(reading,kanji,heard){
+  if(!kanji)return;
+  if(!NAMES.some(n=>n.reading===reading&&n.kanji===kanji))NAMES.push({heard,reading,kind:'名前',kanji});
+  if(heard)LOG.forEach(l=>{if(l.me)l.me=l.me.split(heard).join(kanji)});
+  natPick=null;hidePick();
+}
+function natChoose(val){
+  val=String(val).trim();if(!val||!natPick)return;
+  const p=natPick;natSaveName(p.reading,val,p.heard);LOG.push({me:`（名前の字）${val}`});
+  try{nat?.sendContextualUpdate(`本人が画面で「${p.reading}」の字を「${val}」と選びました。confirm_name は呼ばなくてよいので、次に進んでください。`)}catch(e){}
+}
+function natEndSoon(){natEnding=true;setTimeout(()=>{if(natEnding)natEnd()},12000)}
+async function natEnd(){
+  natEnding=false;const c=nat;nat=null;
+  try{await c?.endSession()}catch(e){}
+  natFinish();
+}
+function natFinish(){
+  if(phase==='ended')return;
+  phase='ended';$('orb').className='';natPick=null;hidePick();setNatUI(false);showResult();
+}
+
+/* 自然な会話（GPT-Live） */
+let lv=null,livePick=null,lvBuf={who:'',text:''},lvNameQ=Promise.resolve();
+function syncVoiceWrap(){$('voiceWrap').style.display=$('talkMode').value==='live'?'':'none'}
+$('talkMode').addEventListener('change',syncVoiceWrap);syncVoiceWrap();
+try{const v=localStorage.getItem('aimyme_livevoice');if(v)$('liveVoice').value=v}catch(e){}
+$('liveVoice').addEventListener('change',()=>{try{localStorage.setItem('aimyme_livevoice',$('liveVoice').value)}catch(e){}});
+function lvFlush(){
+  const {who,text}=lvBuf;lvBuf={who:'',text:''};const t=text.trim();if(!t)return;
+  if(who==='agent'){LOG.push({ai:t})}
+  else{LOG.push({me:t});lvNameQ=lvNameQ.then(()=>liveNames(t))}
+}
+function lvAdd(who,delta){
+  if(lvBuf.who&&lvBuf.who!==who)lvFlush();
+  lvBuf.who=who;lvBuf.text+=delta||'';
+  if(who==='agent'){$('say').textContent=lvBuf.text;phase='speaking';$('orb').className='speaking';$('status').textContent='話しています…（途中で話しかけても大丈夫です）'}
+  else{$('heard').textContent=lvBuf.text;phase='listening';$('orb').className='listening';$('status').textContent='聞いています…'}
+}
+async function liveNames(text){
+  if(!lv)return;
+  const found=await findNames(text);
+  for(const it of found){
+    if(!lv)return;
+    await new Promise(res=>{livePick={...it,res};showPick(`「${it.reading}」の字を選んでください`,`聞き取った字：${it.heard}（会話は続けたままで大丈夫です）`,it.cands,'ほかの字なら入力')});
+  }
+}
+function liveChoose(val){
+  val=String(val).trim();if(!val||!livePick)return;
+  const p=livePick;livePick=null;hidePick();
+  NAMES.push({heard:p.heard,reading:p.reading,kind:p.kind||'名前',kanji:val});
+  LOG.forEach(l=>{if(l.me)l.me=l.me.split(p.heard).join(val)});LOG.push({me:`（名前の字）${val}`});
+  try{lv?.dc?.send(JSON.stringify({type:'session.instructions.append',instructions:`本人が画面で「${p.reading}」の字を「${val}」と選びました。以後この字で扱ってください。返事は不要です。`}))}catch(e){}
+  p.res();
+}
+async function beginLive(isPractice){
+  practice=isPractice;showRate();
+  if(practice)day=DAYS[0];
+  list=practice?DAYS[0].qs.slice(0,3):day.qs.slice();
+  const k=list.findIndex(q=>q.n===+$('startN').value);idx=!practice&&k>0?k:0;
+  A=new Set();S=new Set();LOG=[];pending=null;livePick=null;lvBuf={who:'',text:''};lvNameQ=Promise.resolve();hidePick();
+  $('setup').style.display='none';$('result').style.display='none';$('stage').style.display='block';
+  setNatUI(true);updLbl();phase='thinking';$('orb').className='thinking';
+  $('say').textContent='つないでいます…';$('heard').textContent='';$('status').textContent='マイクの許可を求められたら「許可」を押してください';
+  const audio=document.createElement('audio');audio.autoplay=true;audio.playsInline=true;document.body.appendChild(audio);
+  let ms;
+  try{ms=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){natFail('マイクが使えませんでした。Safariの設定でマイクを許可してください');return}
+  const pc=new RTCPeerConnection();
+  pc.ontrack=e=>{audio.srcObject=e.streams[0];audio.play().catch(()=>{})};
+  ms.getTracks().forEach(t=>pc.addTrack(t,ms));
+  const dc=pc.createDataChannel('oai-events');
+  lv={pc,dc,ms,audio};
+  dc.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}
+    const t=m.type||'';
+    if(t==='session.started'){$('say').textContent='';$('status').textContent='聞き手が話し始めない時は「こんにちは」と話しかけてください';phase='listening';$('orb').className='listening'}
+    else if(t==='session.output_transcript.delta')lvAdd('agent',m.delta);
+    else if(t==='session.input_transcript.delta')lvAdd('user',m.delta);
+    else if(/transcript\.(done|completed)$/.test(t))lvFlush();
+    else if(t==='session.closed'){if(lv)liveFinish()}
+    else if(t==='error'||/error/.test(t))console.warn('live',m);
+  };
+  try{
+    const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+    await new Promise(res=>{if(pc.iceGatheringState==='complete')return res();const f=()=>{if(pc.iceGatheringState==='complete'){pc.removeEventListener('icegatheringstatechange',f);res()}};pc.addEventListener('icegatheringstatechange',f);setTimeout(res,10000)});
+    const qs=list.slice(idx);
+    const r=await ai('livesession',{sdp:pc.localDescription.sdp,voice:$('liveVoice').value,theme:day.theme+(practice?'（練習）':''),start:qs[0].n,questions:qs.map(qLine).join('\n'),names:NAMES.map(n=>`${n.reading}=${n.kanji}`).join('、')},25000);
+    if(!r?.sdp)throw 0;
+    await pc.setRemoteDescription({type:'answer',sdp:r.sdp});
+  }catch(e){console.error(e);liveCleanup();natFail('GPT-Liveにつながりませんでした（設定を確認してください）');return}
+}
+function liveCleanup(){
+  const c=lv;lv=null;if(!c)return;
+  try{c.dc.readyState==='open'&&c.dc.send(JSON.stringify({type:'session.close'}))}catch(e){}
+  setTimeout(()=>{try{c.pc.close()}catch(e){}try{c.ms.getTracks().forEach(t=>t.stop())}catch(e){}try{c.audio.remove()}catch(e){}},300);
+}
+function liveEnd(){lvFlush();liveCleanup();liveFinish()}
+function liveFinish(){
+  lvFlush();if(lv)liveCleanup();
+  if(livePick){const p=livePick;livePick=null;p.res()}
+  if(phase==='ended')return;
+  phase='ended';$('orb').className='';hidePick();setNatUI(false);showResult();
+  $('recNote').textContent='GPT-Liveの会話では、答えた問・飛ばした問の記録はまだ取っていません（会話の記録と記憶ノートは使えます）';
 }
 
 /* 結果 */
