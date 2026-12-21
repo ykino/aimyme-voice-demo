@@ -661,10 +661,15 @@ async function beginLive(isPractice){
   const pc=new RTCPeerConnection();
   pc.ontrack=e=>{audio.srcObject=e.streams[0];audio.play().catch(()=>{})};
   ms.getTracks().forEach(t=>pc.addTrack(t,ms));
+  try{pc.addTransceiver('video',{direction:'sendonly'})}catch(e){}
   const dc=pc.createDataChannel('oai-events');
-  lv={pc,dc,ms,audio};
+  lv={pc,dc,ms,audio,ev:{},last:[]};
+  let dbg=$('lvDbg');if(!dbg){dbg=document.createElement('p');dbg.id='lvDbg';dbg.className='note';dbg.style.cssText='font-size:12px;word-break:break-all;margin:12px 0 0';$('stage').appendChild(dbg)}
+  dbg.textContent='受信の記録：まだありません';
+  pc.onconnectionstatechange=()=>{if(lv){lv.conn=pc.connectionState;showDbg()}};
   dc.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}
     const t=m.type||'';
+    if(lv){lv.ev[t]=(lv.ev[t]||0)+1;lv.last=[t,...lv.last.filter(x=>x!==t)].slice(0,4);if(/error/.test(t))lv.err=JSON.stringify(m).slice(0,160);showDbg()}
     if(t==='session.started'){$('say').textContent='';$('status').textContent='聞き手が話し始めない時は「こんにちは」と話しかけてください';phase='listening';$('orb').className='listening'}
     else if(t==='session.output_transcript.delta')lvAdd('agent',m.delta);
     else if(t==='session.input_transcript.delta')lvAdd('user',m.delta);
@@ -680,6 +685,11 @@ async function beginLive(isPractice){
     if(!r?.sdp)throw 0;
     await pc.setRemoteDescription({type:'answer',sdp:r.sdp});
   }catch(e){console.error(e);liveCleanup();natFail('GPT-Liveにつながりませんでした（設定を確認してください）');return}
+}
+function showDbg(){
+  const d=$('lvDbg');if(!d||!lv)return;
+  const c=k=>Object.entries(lv.ev).filter(([t])=>t.includes(k)).reduce((a,[,n])=>a+n,0);
+  d.textContent=`受信の記録：接続 ${lv.conn||'-'}／あなたの声の文字 ${c('input_transcript')}件／聞き手の声の文字 ${c('output_transcript')}件／最近：${lv.last.join(', ')}${lv.err?'／エラー：'+lv.err:''}`;
 }
 function liveCleanup(){
   const c=lv;lv=null;if(!c)return;
