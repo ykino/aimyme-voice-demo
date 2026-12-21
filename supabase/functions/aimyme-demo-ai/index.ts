@@ -8,12 +8,55 @@
 //   ALLOWED_ORIGIN     … デモサイトのURL（例：https://xxxx.github.io）。未設定なら全て許可
 //   MODEL_QUICK        … 省略可。相づち・名前・まとめ用（既定：claude-haiku-5-5）
 //   MODEL_NOTE         … 省略可。記憶ノート用（既定：claude-sonnet-5-5）
+//   SONIOX_API_KEY     … 録音の文字起こし用（Soniox）。未設定なら録音モードは使えない
+//   SONIOX_MODEL       … 省略可。録音を後から文字にするモデル（既定：stt-async-v6）
+//   SONIOX_RT_MODEL    … 省略可。話しながら文字にするモデル（既定：stt-rt-v6）
 
 const API_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
 const DEMO_CODE = Deno.env.get("DEMO_CODE") ?? "";
 const ORIGIN = Deno.env.get("ALLOWED_ORIGIN") ?? "*";
 const MODEL_QUICK = Deno.env.get("MODEL_QUICK") ?? "claude-haiku-5-5";
 const MODEL_NOTE = Deno.env.get("MODEL_NOTE") ?? "claude-sonnet-5-5";
+const SONIOX_KEY = Deno.env.get("SONIOX_API_KEY") ?? "";
+const SONIOX_MODEL = Deno.env.get("SONIOX_MODEL") ?? "stt-async-v6";
+const SONIOX_RT_MODEL = Deno.env.get("SONIOX_RT_MODEL") ?? "stt-rt-v6";
+const SONIOX = "https://api.soniox.com/v1";
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// 録音ファイルを Soniox で文字にする。終わったら、ファイルと文字起こしをSoniox側から消す
+async function transcribe(audio: File, names: string): Promise<string> {
+  const auth = { Authorization: `Bearer ${SONIOX_KEY}` };
+  const fd = new FormData();
+  fd.append("file", audio, audio.name || "answer.m4a");
+  const up = await fetch(`${SONIOX}/files`, { method: "POST", headers: auth, body: fd });
+  if (!up.ok) throw new Error(`upload ${up.status} ${await up.text()}`);
+  const fileId = (await up.json()).id;
+  let tid = "";
+  try {
+    const body: Record<string, unknown> = { model: SONIOX_MODEL, file_id: fileId, language_hints: ["ja"] };
+    if (names) body.context = `会話に出てくる名前の正しい書き方：${names}`;
+    const cr = await fetch(`${SONIOX}/transcriptions`, {
+      method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (!cr.ok) throw new Error(`create ${cr.status} ${await cr.text()}`);
+    tid = (await cr.json()).id;
+    for (let i = 0; i < 80; i++) {
+      await sleep(i < 10 ? 300 : 700);
+      const g = await fetch(`${SONIOX}/transcriptions/${tid}`, { headers: auth });
+      const j = await g.json();
+      if (j.status === "completed") break;
+      if (j.status === "error") throw new Error(`stt ${JSON.stringify(j)}`);
+      if (i === 79) throw new Error("stt timeout");
+    }
+    const t = await fetch(`${SONIOX}/transcriptions/${tid}/transcript`, { headers: auth });
+    const text = String((await t.json()).text ?? "");
+    // 日本語の文字の間に入った空白を取る
+    return text.replace(/([^\x00-\x7F])\s+(?=[^\x00-\x7F])/g, "$1").trim();
+  } finally {
+    if (tid) await fetch(`${SONIOX}/transcriptions/${tid}`, { method: "DELETE", headers: auth }).catch(() => {});
+    await fetch(`${SONIOX}/files/${fileId}`, { method: "DELETE", headers: auth }).catch(() => {});
+  }
+}
 
 const cors = {
   "Access-Control-Allow-Origin": ORIGIN,
@@ -97,8 +140,36 @@ Deno.serve(async (req) => {
   if (!API_KEY || !DEMO_CODE) return json({ error: "server_not_configured" }, 500);
   if (req.headers.get("x-demo-code") !== DEMO_CODE) return json({ error: "bad_code" }, 401);
 
+  // 録音の文字起こし（multipart/form-data：audio, names）
+  if ((req.headers.get("content-type") ?? "").startsWith("multipart/form-data")) {
+    if (!SONIOX_KEY) return json({ error: "stt_not_configured" }, 500);
+    let form: FormData;
+    try { form = await req.formData(); } catch { return json({ error: "bad_form" }, 400); }
+    const audio = form.get("audio");
+    if (!(audio instanceof File) || audio.size === 0) return json({ error: "no_audio" }, 400);
+    if (audio.size > 12 * 1024 * 1024) return json({ error: "too_large" }, 413);
+    try {
+      return json({ text: await transcribe(audio, cut(form.get("names"), 300)) });
+    } catch (e) {
+      console.error(e);
+      return json({ error: "stt_failed" }, 502);
+    }
+  }
+
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "bad_json" }, 400); }
+  // 話しながら文字にするための、60秒だけ使える一時キーを渡す（本物のキーは渡さない）
+  if (body?.task === "rtkey") {
+    if (!SONIOX_KEY) return json({ error: "stt_not_configured" }, 500);
+    const r = await fetch(`${SONIOX}/auth/temporary-api-key`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${SONIOX_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ usage_type: "transcribe_websocket", expires_in_seconds: 60 }),
+    });
+    if (!r.ok) { console.error("rtkey", r.status, await r.text()); return json({ error: "rtkey_failed" }, 502); }
+    const k = await r.json();
+    return json({ api_key: k.api_key, model: SONIOX_RT_MODEL });
+  }
   const p = buildPrompt(String(body?.task ?? ""), body?.data ?? {});
   if (!p) return json({ error: "unknown_task" }, 400);
 
