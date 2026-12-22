@@ -668,6 +668,8 @@ async function beginLive(isPractice){
   dbg.textContent='受信の記録：まだありません';
   pc.onconnectionstatechange=()=>{if(lv){lv.conn=pc.connectionState;showDbg()}};
   const mt=ms.getAudioTracks?.()?.[0];
+  try{const AC=window.AudioContext||window.webkitAudioContext;const ac=new AC();ac.resume&&ac.resume();const src=ac.createMediaStreamSource(new MediaStream([mt.clone()]));const an=ac.createAnalyser();an.fftSize=512;src.connect(an);const buf=new Uint8Array(an.fftSize);
+    lv.ac=ac;lv.peak=0;lv.meter=setInterval(()=>{if(!lv)return;an.getByteTimeDomainData(buf);let m=0;for(const v of buf){const d=Math.abs(v-128);if(d>m)m=d}lv.loc=Math.round(m/128*100);lv.peak=Math.max(lv.peak||0,lv.loc)},150)}catch(e){lv.loc=-1}
   lv.stat=setInterval(async()=>{
     if(!lv){return}
     try{
@@ -679,7 +681,7 @@ async function beginLive(isPractice){
   dc.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}
     const t=m.type||'';
     if(lv){lv.ev[t]=(lv.ev[t]||0)+1;lv.last=[t,...lv.last.filter(x=>x!==t)].slice(0,4);if(/error/.test(t))lv.err=JSON.stringify(m).slice(0,160);showDbg()}
-    if(t==='session.started'){$('say').textContent='';$('status').textContent='聞き手が話し始めない時は「こんにちは」と話しかけてください';phase='listening';$('orb').className='listening'}
+    if(t==='session.started'){try{dc.send(JSON.stringify({type:'session.input_audio.unmute'}))}catch(e){}$('say').textContent='';$('status').textContent='聞き手が話し始めない時は「こんにちは」と話しかけてください';phase='listening';$('orb').className='listening'}
     else if(t==='session.output_transcript.delta')lvAdd('agent',m.delta);
     else if(t==='session.input_transcript.delta')lvAdd('user',m.delta);
     else if(/transcript\.(done|completed)$/.test(t))lvFlush();
@@ -698,11 +700,11 @@ async function beginLive(isPractice){
 function showDbg(){
   const d=$('lvDbg');if(!d||!lv)return;
   const c=k=>Object.entries(lv.ev).filter(([t])=>t.includes(k)).reduce((a,[,n])=>a+n,0);
-  d.textContent=`受信の記録：接続 ${lv.conn||'-'}／マイク ${lv.mic||'-'}・送った音 ${Math.round((lv.sent||0)/1024)}KB・音の大きさ ${lv.lvl>=0?Math.round(lv.lvl*100):'-'}／あなたの声の文字 ${c('input_transcript')}件／聞き手の声の文字 ${c('output_transcript')}件／最近：${lv.last.join(', ')}${lv.err?'／エラー：'+lv.err:''}`;
+  d.textContent=`受信の記録：接続 ${lv.conn||'-'}／マイク ${lv.mic||'-'}・送った音 ${Math.round((lv.sent||0)/1024)}KB・音の大きさ ${lv.lvl>=0?Math.round(lv.lvl*100):'-'}・手元のマイク ${lv.loc>=0?lv.loc:'-'}（最大 ${lv.peak||0}）／あなたの声の文字 ${c('input_transcript')}件／聞き手の声の文字 ${c('output_transcript')}件／最近：${lv.last.join(', ')}${lv.err?'／エラー：'+lv.err:''}`;
 }
 function liveCleanup(){
   const c=lv;lv=null;if(!c)return;
-  try{clearInterval(c.stat)}catch(e){}
+  try{clearInterval(c.stat);clearInterval(c.meter);c.ac&&c.ac.close()}catch(e){}
   try{c.dc.readyState==='open'&&c.dc.send(JSON.stringify({type:'session.close'}))}catch(e){}
   setTimeout(()=>{try{c.pc.close()}catch(e){}try{c.ms.getTracks().forEach(t=>t.stop())}catch(e){}try{c.audio.remove()}catch(e){}},300);
 }
