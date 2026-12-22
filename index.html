@@ -667,6 +667,15 @@ async function beginLive(isPractice){
   let dbg=$('lvDbg');if(!dbg){dbg=document.createElement('p');dbg.id='lvDbg';dbg.className='note';dbg.style.cssText='font-size:12px;word-break:break-all;margin:12px 0 0';$('stage').appendChild(dbg)}
   dbg.textContent='受信の記録：まだありません';
   pc.onconnectionstatechange=()=>{if(lv){lv.conn=pc.connectionState;showDbg()}};
+  const mt=ms.getAudioTracks?.()?.[0];
+  lv.stat=setInterval(async()=>{
+    if(!lv){return}
+    try{
+      const st=await pc.getStats();let sent=0,lvl=-1;
+      st.forEach(r=>{if(r.type==='outbound-rtp'&&(r.kind==='audio'||r.mediaType==='audio'))sent=r.bytesSent||0;if(r.type==='media-source'&&r.kind==='audio'&&typeof r.audioLevel==='number')lvl=r.audioLevel});
+      lv.sent=sent;lv.lvl=lvl;lv.mic=mt?`${mt.readyState}${mt.muted?'・消音':''}${mt.enabled?'':'・無効'}`:'なし';showDbg();
+    }catch(e){}
+  },1000);
   dc.onmessage=ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}
     const t=m.type||'';
     if(lv){lv.ev[t]=(lv.ev[t]||0)+1;lv.last=[t,...lv.last.filter(x=>x!==t)].slice(0,4);if(/error/.test(t))lv.err=JSON.stringify(m).slice(0,160);showDbg()}
@@ -689,10 +698,11 @@ async function beginLive(isPractice){
 function showDbg(){
   const d=$('lvDbg');if(!d||!lv)return;
   const c=k=>Object.entries(lv.ev).filter(([t])=>t.includes(k)).reduce((a,[,n])=>a+n,0);
-  d.textContent=`受信の記録：接続 ${lv.conn||'-'}／あなたの声の文字 ${c('input_transcript')}件／聞き手の声の文字 ${c('output_transcript')}件／最近：${lv.last.join(', ')}${lv.err?'／エラー：'+lv.err:''}`;
+  d.textContent=`受信の記録：接続 ${lv.conn||'-'}／マイク ${lv.mic||'-'}・送った音 ${Math.round((lv.sent||0)/1024)}KB・音の大きさ ${lv.lvl>=0?Math.round(lv.lvl*100):'-'}／あなたの声の文字 ${c('input_transcript')}件／聞き手の声の文字 ${c('output_transcript')}件／最近：${lv.last.join(', ')}${lv.err?'／エラー：'+lv.err:''}`;
 }
 function liveCleanup(){
   const c=lv;lv=null;if(!c)return;
+  try{clearInterval(c.stat)}catch(e){}
   try{c.dc.readyState==='open'&&c.dc.send(JSON.stringify({type:'session.close'}))}catch(e){}
   setTimeout(()=>{try{c.pc.close()}catch(e){}try{c.ms.getTracks().forEach(t=>t.stop())}catch(e){}try{c.audio.remove()}catch(e){}},300);
 }
