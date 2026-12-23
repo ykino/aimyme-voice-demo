@@ -133,7 +133,7 @@ header span{font-size:16px;color:var(--sub)}
   </details>
   <div class="go"><button id="bTest" style="font-size:17px;font-weight:500">音のテスト（声が聞こえるか確かめる）</button></div>
   <p class="note">声が聞こえない時は、iPhoneの消音モードを解除して、音量を上げてください。</p>
-  <p class="note">版：12/23 議事録対応・音テスト修正</p><p class="note" id="errNote" style="display:none;color:#B00020"></p>
+  <p class="note">版：12/23 議事録対応・保存の診断つき</p><p class="note" id="errNote" style="display:none;color:#B00020"></p>
   <p class="note" id="capNote">音声の準備を確認しています…</p>
 </section>
 
@@ -352,6 +352,12 @@ function upd(){
 upd();
 let JV=null;function voice(){if(JV)return JV;try{const vs=speechSynthesis.getVoices().filter(v=>/^ja/i.test(v.lang));JV=vs.find(v=>/Kyoko|O-ren|Google/.test(v.name))||vs[0]||null}catch(e){}return JV}
 try{speechSynthesis.onvoiceschanged=()=>{JV=null;voice()}}catch(e){}
+// iPhoneは読み上げの1回目に準備の時間がかかるため、最初に画面に触れた時に無音で準備しておく
+try{speechSynthesis.getVoices()}catch(e){}
+let ttsWarm=false;
+function warmTTS(){if(ttsWarm||!window.speechSynthesis)return;ttsWarm=true;
+  try{const w=new SpeechSynthesisUtterance('。');w.lang='ja-JP';w.volume=0;w.rate=2;const jv=voice();if(jv)w.voice=jv;speechSynthesis.speak(w)}catch(e){}}
+['pointerdown','touchstart','keydown'].forEach(ev=>document.addEventListener(ev,warmTTS,{once:true,passive:true,capture:true}));
 
 /* 読み上げ用の読みの直し（画面の文字はそのまま） */
 const YOMI=[[/AIMYME/g,'アイマイミー'],[/AI/g,'エーアイ'],[/(どんな|その|この|あの|大切な|くれた|くださった|下さった)方/g,'$1かた']];
@@ -784,19 +790,30 @@ let REC_ID='';try{REC_ID=localStorage.getItem('aimyme_rec_id')||''}catch(e){}
 if(!/^[a-z0-9-]{16,64}$/.test(REC_ID)){REC_ID=(crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''));try{localStorage.setItem('aimyme_rec_id',REC_ID)}catch(e){}}
 $('recId').textContent=REC_ID;
 const recMsg=t=>{$('recInfo').textContent=t};
-async function cloudSave(part){if(!aiOn())return;try{await ai('save_profile',{id:REC_ID,...part},15000)}catch(e){recMsg('保存できませんでした（この端末の中には残っています）')}}
+// 保存の失敗理由を画面に出す
+async function dbCall(task,data){
+  let r;try{r=await fetch(AI_URL,{method:'POST',headers:{'content-type':'application/json','x-demo-code':code},body:JSON.stringify({task,data})})}
+  catch(e){throw new Error('通信できませんでした')}
+  let j={};try{j=await r.json()}catch(e){}
+  if(r.ok&&!j.error)return j;
+  const why={bad_code:'合言葉が違います',unknown_task:'Supabaseの関数が古いままです（index.tsを貼り直してDeployしてください）',db_not_configured:'Supabaseの保存用のキーが見つかりません',server_not_configured:'Supabaseの設定（Secrets）が足りません'}[j.error]
+    ||(j.hint==='table_missing'?'保存用の表がありません（SQL Editorで aimyme_tables.sql を実行してください）':j.hint==='key_rejected'?'保存用のキーが受け付けられませんでした':'')
+    ||`エラー ${r.status} ${j.error||''} ${j.detail||''}`;
+  throw new Error(why);
+}
+async function cloudSave(part){if(!aiOn())return;try{await dbCall('save_profile',{id:REC_ID,...part});cloudLoad(true)}catch(e){recMsg('保存できませんでした：'+e.message)}}
 function appSettings(){return{talkMode:$('talkMode').value,liveVoice:$('liveVoice').value,inMode:$('inMode').value,raw:!!$('lvRaw')?.checked,practice:!!(typeof practice!=='undefined'&&practice),partnerVoice:PROFILE?.voice||'',ua:navigator.userAgent.slice(0,160)}}
 async function cloudSaveTalk(){
   if(!aiOn())return;
   if(partnerMode&&PROFILE?.consentLog===false){recMsg('「会話の記録：保存しない」の設定なので、今回の会話は保存していません');return}const lines=live().map(l=>({who:l.ai?'ai':'me',text:redact(l.ai||l.me),...(l.n?{q:l.n}:{})}));
   if(!lines.length)return;
-  try{await ai('save_talk',{id:REC_ID,mode:partnerMode?'partner':$('talkMode').value,partner:partnerMode?PROFILE?.partner:'',started_at:TALK_START,lines,settings:appSettings()},15000);recMsg('今日の会話を保存しました');cloudLoad(true)}
-  catch(e){recMsg('会話を保存できませんでした')}
+  try{await dbCall('save_talk',{id:REC_ID,mode:partnerMode?'partner':$('talkMode').value,partner:partnerMode?PROFILE?.partner:'',started_at:TALK_START,lines,settings:appSettings()},15000);recMsg('今日の会話を保存しました');cloudLoad(true)}
+  catch(e){recMsg('会話を保存できませんでした：'+e.message)}
 }
 async function cloudLoad(infoOnly){
   if(!aiOn())return;
   try{
-    const r=await ai('load',{id:REC_ID},15000);const u=r?.user,n=(r?.talks||[]).length;
+    const r=await dbCall('load',{id:REC_ID});const u=r?.user,n=(r?.talks||[]).length;
     if(!infoOnly){
       if(u&&u.profile&&u.profile.partner){PROFILE=u.profile;try{localStorage.setItem(PF_KEY,JSON.stringify(PROFILE))}catch(e){}pfFill();pfShow()}
       else if(PROFILE&&PROFILE.partner)cloudSave({profile:PROFILE,memories:memGet()});
@@ -804,7 +821,7 @@ async function cloudLoad(infoOnly){
     }
     const last=n?new Date(r.talks[0].ended_at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
     recMsg(`保存先：Supabase（東京）　保存済みの会話：${n}件${last?`（最後：${last}）`:''}`);
-  }catch(e){recMsg('記録を読み込めませんでした（この端末の中の記録で続けます）')}
+  }catch(e){recMsg('記録を読み込めませんでした：'+e.message)}
 }
 $('recLoad').onclick=()=>{const v=$('recIn').value.trim().toLowerCase();if(!/^[a-z0-9-]{16,64}$/.test(v)){recMsg('記録IDの形が違います');return}
   REC_ID=v;try{localStorage.setItem('aimyme_rec_id',v)}catch(e){}$('recId').textContent=v;$('recIn').value='';cloudLoad()};
