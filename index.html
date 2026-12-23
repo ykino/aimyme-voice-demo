@@ -133,7 +133,7 @@ header span{font-size:16px;color:var(--sub)}
   </details>
   <div class="go"><button id="bTest" style="font-size:17px;font-weight:500">音のテスト（声が聞こえるか確かめる）</button></div>
   <p class="note">声が聞こえない時は、iPhoneの消音モードを解除して、音量を上げてください。</p>
-  <p class="note">版：12/23 議事録対応・保存の診断つき</p><p class="note" id="errNote" style="display:none;color:#B00020"></p>
+  <p class="note">版：12/23 議事録対応・保存の診断つき2</p><p class="note" id="errNote" style="display:none;color:#B00020"></p>
   <p class="note" id="capNote">音声の準備を確認しています…</p>
 </section>
 
@@ -797,7 +797,7 @@ async function dbCall(task,data){
   let j={};try{j=await r.json()}catch(e){}
   if(r.ok&&!j.error)return j;
   const why={bad_code:'合言葉が違います',unknown_task:'Supabaseの関数が古いままです（index.tsを貼り直してDeployしてください）',db_not_configured:'Supabaseの保存用のキーが見つかりません',server_not_configured:'Supabaseの設定（Secrets）が足りません'}[j.error]
-    ||(j.hint==='table_missing'?'保存用の表がありません（SQL Editorで aimyme_tables.sql を実行してください）':j.hint==='key_rejected'?'保存用のキーが受け付けられませんでした':'')
+    ||(j.hint==='table_missing'?'保存用の表がありません（SQL Editorで aimyme_tables.sql を実行してください）':j.hint==='no_permission'?'保存用の表を使う権限がありません（SQL Editorで aimyme_grant.sql を実行してください）':j.hint==='key_rejected'?'保存用のキーが受け付けられませんでした（'+(j.detail||'')+'）':'')
     ||`エラー ${r.status} ${j.error||''} ${j.detail||''}`;
   throw new Error(why);
 }
