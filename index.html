@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#F8F5EF">
 <meta name="robots" content="noindex">
-<title>AIMYME 育成プログラム 音声デモ</title>
+<title>AIMYME 寄り添いパートナー デモ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -30,7 +30,7 @@ header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:8px 0 1
 header b{font-size:26px;letter-spacing:.02em;color:var(--main)}
 header span{font-size:16px;color:var(--sub)}
 </style>
-<header><b>AIMYME</b><span>育成プログラム　音声デモ</span></header>
+<header><b>AIMYME</b><span>寄り添いパートナー　デモ</span></header>
 
 <style>
 #setup{background:var(--card);border:2px solid var(--line);border-radius:20px;padding:20px;display:grid;gap:16px}
@@ -45,15 +45,50 @@ header span{font-size:16px;color:var(--sub)}
 .opts input[type=checkbox]{width:22px;height:22px}
 .go{display:flex;gap:12px;flex-wrap:wrap}
 .go button{flex:1 1 200px;font-size:20px;font-weight:700}
+#bPartner{background:var(--acc);border-color:var(--acc);color:#2B1600}
+.pf{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.pf label{display:grid;gap:4px;font-size:15px}.pf .wide{grid-column:1/-1}
+#setup .panel{background:var(--bg);border:2px solid var(--line);border-radius:16px;padding:14px 16px}#setup form.panel{display:grid}
+#setup details>*{margin-top:10px}
 #bStart{background:var(--acc);border-color:var(--acc);color:#2B1600}
 </style>
 <section id="setup">
-  <h1>声で答えるだけで、もう1人の私が育つ</h1>
-  <p style="margin:0">聞き手が質問を読み上げます。「話す」を押して答え、話し終えたらもう一度押してください。「飛ばして」「もう一度」「今日はここまで」と言うこともできます。</p>
-  <div class="days" id="days"></div>
+  <h1>あなたに寄り添う、もう1人のパートナー</h1>
+  <p style="margin:0">毎日の何気ない会話の中で、パートナーが少しずつあなたのことを知っていきます。質問攻めにはしません。</p>
   <div class="opts">
     <label>合言葉 <input id="code" type="password" autocomplete="off" style="width:8em;font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"></label>
+  </div>
+  <div id="pSummary" class="panel" style="display:none"></div>
+  <form id="pForm" class="panel" style="display:none;gap:12px" onsubmit="return false">
+    <h3 style="margin:0">はじめての設定</h3>
+    <p class="note" style="margin:0">あとからいつでも変えられます。入力した内容は、このスマートフォンの中だけに保存します（デモ）。</p>
+    <div class="pf">
+      <label>パートナーの名前<input id="pfPartner" maxlength="12" placeholder="例：ハル" style="font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:100%"></label>
+      <label>パートナーの声<select id="pfVoice" style="font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:100%"><option value="marin">声1（marin）</option><option value="coral">声2（coral）</option><option value="sage">声3（sage）</option><option value="shimmer">声4（shimmer）</option><option value="cedar">声5（cedar）</option><option value="verse">声6（verse）</option><option value="ash">声7（ash）</option><option value="ballad">声8（ballad）</option></select></label>
+      <label>あなたのお名前（漢字）<input id="pfName" maxlength="20" placeholder="例：木下 洋平" style="font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:100%"></label>
+      <label>ふりがな<input id="pfKana" maxlength="30" placeholder="例：きのした ようへい" style="font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:100%"></label>
+      <label>呼ばれたい呼び方<input id="pfCall" maxlength="12" placeholder="例：洋平さん" style="font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:100%"></label>
+      <label>生まれた年<input id="pfBorn" type="number" min="1920" max="2015" placeholder="例：1975" style="font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:100%"></label>
+      <label>性別<select id="pfGender" style="font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:100%"><option value="">答えない</option><option>男性</option><option>女性</option><option>その他</option></select></label>
+      <label>住んでいる地域<select id="pfPref" style="font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:100%"><option value="">選ばない</option><option>北海道</option><option>青森県</option><option>岩手県</option><option>宮城県</option><option>秋田県</option><option>山形県</option><option>福島県</option><option>茨城県</option><option>栃木県</option><option>群馬県</option><option>埼玉県</option><option>千葉県</option><option>東京都</option><option>神奈川県</option><option>新潟県</option><option>富山県</option><option>石川県</option><option>福井県</option><option>山梨県</option><option>長野県</option><option>岐阜県</option><option>静岡県</option><option>愛知県</option><option>三重県</option><option>滋賀県</option><option>京都府</option><option>大阪府</option><option>兵庫県</option><option>奈良県</option><option>和歌山県</option><option>鳥取県</option><option>島根県</option><option>岡山県</option><option>広島県</option><option>山口県</option><option>徳島県</option><option>香川県</option><option>愛媛県</option><option>高知県</option><option>福岡県</option><option>佐賀県</option><option>長崎県</option><option>熊本県</option><option>大分県</option><option>宮崎県</option><option>鹿児島県</option><option>沖縄県</option><option>海外</option></select></label>
+      <label>一緒に暮らしている人（任意）<input id="pfFamily" maxlength="40" placeholder="例：妻と息子" style="font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:100%"></label>
+      <label>仕事や活動（任意）<input id="pfWork" maxlength="40" placeholder="例：会社員、整体院の経営" style="font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:100%"></label>
+      <label class="wide">趣味や好きなこと（任意）<input id="pfLike" maxlength="60" placeholder="例：釣り、ゴルフ、料理" style="font:inherit;font-size:16px;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:100%"></label>
+    </div>
+    <p class="note" style="margin:0">番号（マイナンバー、口座、カード、電話番号など）や、住所の番地は入力しないでください。</p>
+    <div class="go"><button id="pfSave" type="button" style="background:var(--main);border-color:var(--main);color:#fff">保存する</button><button id="pfCancel" type="button">やめる</button></div>
+  </form>
+  <div class="go"><button id="bPartner" style="font-size:22px">パートナーと話す</button></div>
+  <details id="memBox" class="panel"><summary style="cursor:pointer;font-weight:700">パートナーが覚えていること</summary>
+    <p class="note">会話のあとに、パートナーが覚えたことをまとめます。直したり消したりできます。番号や、病気・信仰・お金の詳しい話などは覚えません。</p>
+    <textarea id="memText" rows="8" style="width:100%;font:inherit;font-size:16px;padding:10px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"></textarea>
+    <div class="row"><button id="memSave">直した内容を保存</button><button id="memClear">すべて忘れてもらう</button></div>
+  </details>
+  <details class="panel"><summary style="cursor:pointer">以前の方式（質問を順に聞く・聞き比べ用）</summary>
+  <p style="margin:0">（以前の方式）聞き手が質問を読み上げます。「話す」を押して答え、話し終えたらもう一度押してください。「飛ばして」「もう一度」「今日はここまで」と言うこともできます。</p>
+  <div class="days" id="days"></div>
+  <div class="opts">
     <label>会話のしかた <select id="talkMode" style="font:inherit;font-size:16px;padding:6px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"><option value="step" selected>1問ずつ（ボタンで話す）</option><option value="natural">自然な会話・ElevenLabs（試作）</option><option value="live">自然な会話・GPT-Live（試作）</option></select></label>
+    <label id="rawWrap" style="display:none"><input type="checkbox" id="lvRaw"> マイクの補正を切る（声が届かない時に試す）</label>
     <label id="voiceWrap" style="display:none">聞き手の声 <select id="liveVoice" style="font:inherit;font-size:16px;padding:6px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"><option value="marin">marin</option><option value="cedar">cedar</option><option value="coral">coral</option><option value="sage">sage</option><option value="shimmer">shimmer</option><option value="verse">verse</option><option value="ash">ash</option><option value="ballad">ballad</option></select></label>
     <label>聞き取り <select id="inMode" style="font:inherit;font-size:16px;padding:6px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"><option value="rt" selected>話しながら文字にする（速い）</option><option value="rec">録音してから文字にする</option><option value="live">ブラウザの聞き取り</option></select></label>
     <label>開始する問 <input type="number" id="startN" min="1" max="110"></label>
@@ -61,8 +96,10 @@ header span{font-size:16px;color:var(--sub)}
     <label>読み上げの速さ <select id="rate" style="font:inherit;font-size:16px;padding:6px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink)"><option value="0.9">ゆっくり</option><option value="1.1">ふつう</option><option value="1.3" selected>はやめ</option><option value="1.5">とても速い</option></select></label>
   </div>
   <div class="go"><button id="bStart">本番を始める</button><button id="bPractice">練習（問1〜3）</button></div>
+  </details>
   <div class="go"><button id="bTest" style="font-size:17px;font-weight:500">音のテスト（声が聞こえるか確かめる）</button></div>
   <p class="note">声が聞こえない時は、iPhoneの消音モードを解除して、音量を上げてください。</p>
+  <p class="note">版：12/23 寄り添い会話（試作）</p>
   <p class="note" id="capNote">音声の準備を確認しています…</p>
 </section>
 
@@ -131,7 +168,7 @@ header span{font-size:16px;color:var(--sub)}
   <h2 id="resTitle">今回の記録</h2>
   <div class="panel"><h3>回答・スキップ</h3><p class="rec" id="recAS"></p><p class="note" id="recNote"></p></div>
   <div class="panel"><h3>確かめた名前の字</h3><p id="nameList" class="note"></p></div>
-  <div class="panel"><h3>記憶ノート</h3><p class="note">話した内容だけを、思い出／人柄・考え方／話し方／登場人物に分けます。要配慮の話は末尾の欄にだけ書きます。</p><p id="note"></p><div class="row"><button id="bNote">記憶ノートを作る</button><button id="bCopyNote">コピー</button></div></div>
+  <div class="panel"><h3 id="noteH">記憶ノート</h3><p class="note" id="noteD">話した内容だけを、思い出／人柄・考え方／話し方／登場人物に分けます。要配慮の話は末尾の欄にだけ書きます。</p><p id="note"></p><div class="row"><button id="bNote">記憶ノートを作る</button><button id="bCopyNote">コピー</button></div></div>
   <div class="panel log"><h3>会話の記録</h3><div id="log"></div><div class="row"><button id="bCopyLog">会話をコピー</button><button id="bRestart">最初の画面に戻る</button></div></div>
   <p class="note">このページは開発中のデモです。会話はこの画面の中だけにあり、ページを閉じると消えます。保存はしません。声はSoniox（文字起こしサービス）に送って文字にします（「ブラウザの聞き取り」を選んだ場合はスマートフォンの音声認識を使います）。相づちなどを作る時は答えの文字をAI（Claude）に送ります。</p>
 </section>
@@ -380,6 +417,7 @@ async function summarize(q){
 
 /* 開始 */
 function begin(isPractice){
+  partnerMode=false;$('who').textContent='AIの聞き手';
   try{speechSynthesis.cancel()}catch(e){}
   if($('talkMode').value==='natural'&&aiOn()){beginNatural(isPractice);return}
   if($('talkMode').value==='live'&&aiOn()){beginLive(isPractice);return}
@@ -613,9 +651,66 @@ function natFinish(){
   phase='ended';$('orb').className='';natPick=null;hidePick();setNatUI(false);showResult();
 }
 
+/* 寄り添い会話：最初の設定・覚えていること */
+const PF_KEY='aimyme_profile',MEM_KEY='aimyme_memories';
+const PF_FIELDS={pfPartner:'partner',pfVoice:'voice',pfName:'name',pfKana:'kana',pfCall:'call',pfBorn:'born',pfGender:'gender',pfPref:'pref',pfFamily:'family',pfWork:'work',pfLike:'like'};
+let PROFILE=null;
+try{PROFILE=JSON.parse(localStorage.getItem(PF_KEY)||'null')}catch(e){}
+function memGet(){try{return localStorage.getItem(MEM_KEY)||''}catch(e){return ''}}
+function memSet(t){try{localStorage.setItem(MEM_KEY,t)}catch(e){}$('memText').value=t}
+// 番号・連絡先などを伏せ字にする（記録しない情報）
+function redact(t){return String(t)
+  .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g,'［メールアドレスは記録しません］')
+  .replace(/0\d{1,4}[-ー－(（\s]\d{1,4}[-ー－)）\s]\d{3,4}/g,'［電話番号は記録しません］')
+  .replace(/〒?\s?\d{3}[-ー－]\d{4}(?!\d)/g,'［郵便番号は記録しません］')
+  .replace(/(?:\d[\s\-ー－]?){8,}/g,'［番号は記録しません］')}
+function voiceLabel(v){return $('pfVoice').querySelector(`option[value="${v}"]`)?.textContent||v}
+function pfShow(){
+  const p=PROFILE;
+  if(!p||!p.partner){$('pSummary').style.display='none';$('pForm').style.display='grid';$('bPartner').textContent='設定してから話す';return}
+  $('pForm').style.display='none';$('pSummary').style.display='block';
+  $('pSummary').innerHTML='';
+  const h=document.createElement('p');h.style.margin='0';h.textContent=`パートナー：${p.partner}（${voiceLabel(p.voice)}）`;
+  const m=document.createElement('p');m.className='note';m.style.margin='4px 0 0';
+  m.textContent=[p.call||p.name,p.born?`${p.born}年生まれ`:'',p.gender,p.pref,p.family&&`同居：${p.family}`,p.work,p.like&&`好きなこと：${p.like}`].filter(Boolean).join('／');
+  const b=document.createElement('button');b.type='button';b.textContent='設定を変える';b.style.marginTop='8px';b.onclick=()=>{pfFill();$('pForm').style.display='grid';$('pSummary').style.display='none'};
+  $('pSummary').append(h,m,b);
+  $('bPartner').textContent=`${p.partner}と話す`;
+}
+function pfFill(){const p=PROFILE||{};for(const[id,k]of Object.entries(PF_FIELDS)){const el=$(id);el.value=p[k]||(el.tagName==='SELECT'?el.options[0].value:'')}}
+$('pfSave').onclick=()=>{
+  const p={};for(const[id,k]of Object.entries(PF_FIELDS))p[k]=redact($(id).value.trim());
+  if(!p.partner){$('pfPartner').focus();$('pfPartner').placeholder='パートナーの名前を入れてください';return}
+  if(!p.call)p.call=(p.name?p.name.split(/\s+/).pop():'あなた')+'さん';
+  PROFILE=p;try{localStorage.setItem(PF_KEY,JSON.stringify(p))}catch(e){}pfShow();
+};
+$('pfCancel').onclick=()=>{if(PROFILE)pfShow()};
+$('memSave').onclick=()=>{memSet(redact($('memText').value.trim()));$('memSave').textContent='保存しました';setTimeout(()=>$('memSave').textContent='直した内容を保存',1500)};
+$('memClear').onclick=()=>{if($('memClear').dataset.ok){memSet('');$('memClear').textContent='忘れました';delete $('memClear').dataset.ok;setTimeout(()=>$('memClear').textContent='すべて忘れてもらう',1500)}else{$('memClear').dataset.ok='1';$('memClear').textContent='もう一度押すと、すべて忘れます'}};
+$('memText').value=memGet();pfFill();pfShow();
+function pfText(p){p=p||{};return [`名前：${p.name||'－'}（${p.kana||''}）`,`呼び方：${p.call||'あなた'}`,p.born&&`生まれた年：${p.born}年`,p.gender&&`性別：${p.gender}`,p.pref&&`住んでいる地域：${p.pref}`,p.family&&`一緒に暮らしている人：${p.family}`,p.work&&`仕事や活動：${p.work}`,p.like&&`趣味や好きなこと：${p.like}`].filter(Boolean).join('\n')}
+function seasonOf(d){const m=d.getMonth()+1;return m<=2||m===12?'冬':m<=5?'春':m<=8?'夏':'秋'}
+function pickSeeds(){const all=DAYS.flatMap(d=>d.qs).filter(q=>!q.care&&q.n<=100&&q.n>1);for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}return all.slice(0,8).map(q=>'・'+(q.s?q.s[0]:q.q)).join('\n')}
+let partnerMode=false;
+$('bPartner').onclick=()=>{
+  if(!PROFILE||!PROFILE.partner){pfFill();$('pForm').style.display='grid';$('pfPartner').focus();return}
+  if(!aiOn()){$('capNote').textContent='合言葉を入れてください';$('code').focus();return}
+  partnerMode=true;beginLive(true);
+};
+async function updateMemories(){
+  const talk=live().filter(l=>!/^（名前の字）/.test(l.me||'')).map(l=>(l.ai?(PROFILE?.partner||'パートナー'):'本人')+'：'+redact(l.ai||l.me)).join('\n');
+  if(!talk.replace(/\s/g,''))return;
+  $('note').textContent='パートナーが覚えたことをまとめています…';
+  try{
+    const r=await ai('memory',{profile:pfText(PROFILE),memories:memGet(),talk,names:NAMES.map(n=>`${n.reading}=${n.kanji}`).join('、')},90000);
+    const t=String(r?.text||'').trim();
+    if(t){memSet(redact(t));$('note').textContent=redact(t)}else{$('note').textContent='今回は新しく覚えることはありませんでした。'}
+  }catch(e){$('note').textContent='覚えたことをまとめられませんでした。'}
+}
+
 /* 自然な会話（GPT-Live） */
 let lv=null,livePick=null,lvBuf={who:'',text:''},lvNameQ=Promise.resolve();
-function syncVoiceWrap(){$('voiceWrap').style.display=$('talkMode').value==='live'?'':'none'}
+function syncVoiceWrap(){const on=$('talkMode').value==='live';$('voiceWrap').style.display=on?'':'none';$('rawWrap').style.display=on?'':'none'}
 $('talkMode').addEventListener('change',syncVoiceWrap);syncVoiceWrap();
 try{const v=localStorage.getItem('aimyme_livevoice');if(v)$('liveVoice').value=v}catch(e){}
 $('liveVoice').addEventListener('change',()=>{try{localStorage.setItem('aimyme_livevoice',$('liveVoice').value)}catch(e){}});
@@ -647,6 +742,7 @@ function liveChoose(val){
   p.res();
 }
 async function beginLive(isPractice){
+  let ac0=null;try{const AC=window.AudioContext||window.webkitAudioContext;ac0=new AC();ac0.resume&&ac0.resume()}catch(e){}
   practice=isPractice;showRate();
   if(practice)day=DAYS[0];
   list=practice?DAYS[0].qs.slice(0,3):day.qs.slice();
@@ -654,10 +750,11 @@ async function beginLive(isPractice){
   A=new Set();S=new Set();LOG=[];pending=null;livePick=null;lvBuf={who:'',text:''};lvNameQ=Promise.resolve();hidePick();
   $('setup').style.display='none';$('result').style.display='none';$('stage').style.display='block';
   setNatUI(true);updLbl();phase='thinking';$('orb').className='thinking';
+  if(partnerMode){$('dayLbl').textContent=`${PROFILE.partner}との会話`;$('qLbl').textContent='';$('barI').style.width='0';$('who').textContent=PROFILE.partner}
   $('say').textContent='つないでいます…';$('heard').textContent='';$('status').textContent='マイクの許可を求められたら「許可」を押してください';
-  const audio=document.createElement('audio');audio.autoplay=true;audio.playsInline=true;document.body.appendChild(audio);
   let ms;
-  try{ms=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){natFail('マイクが使えませんでした。Safariの設定でマイクを許可してください');return}
+  try{ms=await navigator.mediaDevices.getUserMedia({audio:$('lvRaw')?.checked?{echoCancellation:false,noiseSuppression:false,autoGainControl:false}:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){natFail('マイクが使えませんでした。Safariの設定でマイクを許可してください');return}
+  const audio=document.createElement('audio');audio.autoplay=true;audio.setAttribute('playsinline','');document.body.appendChild(audio);
   const pc=new RTCPeerConnection();
   pc.ontrack=e=>{audio.srcObject=e.streams[0];audio.play().catch(()=>{})};
   ms.getTracks().forEach(t=>pc.addTrack(t,ms));
@@ -668,7 +765,7 @@ async function beginLive(isPractice){
   dbg.textContent='受信の記録：まだありません';
   pc.onconnectionstatechange=()=>{if(lv){lv.conn=pc.connectionState;showDbg()}};
   const mt=ms.getAudioTracks?.()?.[0];
-  try{const AC=window.AudioContext||window.webkitAudioContext;const ac=new AC();ac.resume&&ac.resume();const src=ac.createMediaStreamSource(new MediaStream([mt.clone()]));const an=ac.createAnalyser();an.fftSize=512;src.connect(an);const buf=new Uint8Array(an.fftSize);
+  try{const AC=window.AudioContext||window.webkitAudioContext;const ac=ac0||new AC();ac.resume&&ac.resume();const src=ac.createMediaStreamSource(ms);const an=ac.createAnalyser();an.fftSize=512;src.connect(an);const buf=new Uint8Array(an.fftSize);
     lv.ac=ac;lv.peak=0;lv.meter=setInterval(()=>{if(!lv)return;an.getByteTimeDomainData(buf);let m=0;for(const v of buf){const d=Math.abs(v-128);if(d>m)m=d}lv.loc=Math.round(m/128*100);lv.peak=Math.max(lv.peak||0,lv.loc)},150)}catch(e){lv.loc=-1}
   lv.stat=setInterval(async()=>{
     if(!lv){return}
@@ -692,7 +789,11 @@ async function beginLive(isPractice){
     const offer=await pc.createOffer();await pc.setLocalDescription(offer);
     await new Promise(res=>{if(pc.iceGatheringState==='complete')return res();const f=()=>{if(pc.iceGatheringState==='complete'){pc.removeEventListener('icegatheringstatechange',f);res()}};pc.addEventListener('icegatheringstatechange',f);setTimeout(res,10000)});
     const qs=list.slice(idx);
-    const r=await ai('livesession',{sdp:pc.localDescription.sdp,voice:$('liveVoice').value,theme:day.theme+(practice?'（練習）':''),start:qs[0].n,questions:qs.map(qLine).join('\n'),names:NAMES.map(n=>`${n.reading}=${n.kanji}`).join('、')},25000);
+    const now=new Date();
+    const payload=partnerMode
+      ?{mode:'partner',sdp:pc.localDescription.sdp,voice:PROFILE.voice,partner:PROFILE.partner,call:PROFILE.call,profile:pfText(PROFILE),memories:memGet(),seeds:pickSeeds(),date:`${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日`,season:seasonOf(now),names:NAMES.map(n=>`${n.reading}=${n.kanji}`).join('、')}
+      :{sdp:pc.localDescription.sdp,voice:$('liveVoice').value,theme:day.theme+(practice?'（練習）':''),start:qs[0].n,questions:qs.map(qLine).join('\n'),names:NAMES.map(n=>`${n.reading}=${n.kanji}`).join('、')};
+    const r=await ai('livesession',payload,25000);
     if(!r?.sdp)throw 0;
     await pc.setRemoteDescription({type:'answer',sdp:r.sdp});
   }catch(e){console.error(e);liveCleanup();natFail('GPT-Liveにつながりませんでした（設定を確認してください）');return}
@@ -715,6 +816,13 @@ function liveFinish(){
   if(phase==='ended')return;
   phase='ended';$('orb').className='';hidePick();setNatUI(false);showResult();
   $('recNote').textContent='GPT-Liveの会話では、答えた問・飛ばした問の記録はまだ取っていません（会話の記録と記憶ノートは使えます）';
+  if(partnerMode){
+    $('resTitle').textContent=`${PROFILE.partner}との会話`;
+    $('recAS').closest('.panel').style.display='none';
+    $('bNote').style.display='none';
+    $('noteH').textContent=`${PROFILE.partner}が覚えていること`;$('noteD').textContent='これまでに覚えたことに、今日の会話の内容を足してまとめました。最初の画面の「パートナーが覚えていること」から直したり消したりできます。';
+    updateMemories();
+  }
 }
 
 /* 結果 */
@@ -722,12 +830,13 @@ const list2=s=>{const a=[...s].sort((x,y)=>x-y);return a.length?a.join(','):'-'}
 const live=()=>LOG.filter(l=>!l.removed);
 function showResult(){
   $('stage').style.display='none';$('result').style.display='grid';
+  $('recAS').closest('.panel').style.display='';$('bNote').style.display='';$('noteH').textContent='記憶ノート';$('noteD').textContent='話した内容だけを、思い出／人柄・考え方／話し方／登場人物に分けます。要配慮の話は末尾の欄にだけ書きます。';
   $('resTitle').textContent=practice?'練習の記録':'今回の記録';
   $('recAS').textContent=practice?'A=-\nS=-':`A=${list2(A)}\nS=${list2(S)}`;$('recAS').style.whiteSpace='pre';
   $('recNote').textContent=practice?'練習の回答は記録に含めません。':'A：答えた問　S：飛ばした問（深掘りと小さな質問は、もとの問として数えます）';
   $('nameList').textContent=NAMES.length?NAMES.map(n=>`${n.kanji}（${n.reading}・${n.kind||'名前'}）`).join('、'):'今回はありませんでした。';
   $('log').innerHTML='';
-  live().forEach(l=>{const p=document.createElement('p');p.className=l.ai?'ai':'me';p.textContent=(l.ai?'聞き手：':'あなた：')+(l.ai||l.me);$('log').appendChild(p)});
+  live().forEach(l=>{const p=document.createElement('p');p.className=l.ai?'ai':'me';p.textContent=(l.ai?((partnerMode&&PROFILE?.partner)||'聞き手')+'：':'あなた：')+(l.ai||l.me);$('log').appendChild(p)});
   $('note').textContent='';$('bNote').disabled=!aiOn()||practice;
   if(!aiOn())$('note').textContent='この環境ではAIが使えないため、記憶ノートは作れません。';
   if(practice)$('note').textContent='練習の回答は記憶ノートに入れません。';
@@ -744,7 +853,7 @@ $('bNote').onclick=async()=>{
 async function copy(t,b){try{await navigator.clipboard.writeText(t);const o=b.textContent;b.textContent='コピーしました';setTimeout(()=>b.textContent=o,1500)}catch(e){b.textContent='コピーできませんでした'}}
 $('bCopyNote').onclick=e=>copy($('note').textContent,e.currentTarget);
 $('bCopyLog').onclick=e=>copy(`${$('recAS').textContent}\n\n`+live().map(l=>(l.ai?'聞き手：':'あなた：')+(l.ai||l.me)).join('\n'),e.currentTarget);
-$('bRestart').onclick=()=>{$('result').style.display='none';$('setup').style.display='grid';phase='idle'};
+$('bRestart').onclick=()=>{$('result').style.display='none';$('setup').style.display='grid';phase='idle';$('memText').value=memGet()};
 
 }
 </script>
